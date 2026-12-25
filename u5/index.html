@@ -138,15 +138,17 @@ const getVoice=()=>{const v=speechSynthesis.getVoices().filter(v=>/^en[-_]/i.tes
 if(canTalk){getVoice();speechSynthesis.onvoiceschanged=getVoice}
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 function hush(){run++;if(src){try{src.stop()}catch(e){}src=null}if(canTalk){if(window._u)window._u.live=false;speechSynthesis.cancel()}}
-function talk(w,rate=.75){if(!canTalk)return quiet(true);const u=window._u=new SpeechSynthesisUtterance(w);u.lang="en-US";if(voice)u.voice=voice;u.rate=rate;
- let on=false;u.onstart=()=>{on=true;quiet(false)};speechSynthesis.speak(u);setTimeout(()=>{if(!on&&window._u===u&&u.live!==false)quiet(true)},3000)}
+// talk() finishes when the voice has finished (or 3 s of silence, or 5 s if the phone never reports the end).
+function talk(w,rate=.75){if(!canTalk){quiet(true);return Promise.resolve()}return new Promise(fin=>{const u=window._u=new SpeechSynthesisUtterance(w);u.lang="en-US";if(voice)u.voice=voice;u.rate=rate;
+ let on=false;u.onstart=()=>{on=true;quiet(false)};u.onend=u.onerror=()=>fin();setTimeout(fin,5000);speechSynthesis.speak(u);setTimeout(()=>{if(!on&&window._u===u&&u.live!==false)quiet(true);if(!on)fin()},3000)})}
 // Some apps open the page without a voice (no error, just silence), so say it on the screen.
 function quiet(on){document.getElementById("quiet").hidden=!on}
-function say(w,rate){hush();talk(w,rate)}
+function say(w,rate){hush();return talk(w,rate)}
+const said=(w,ms)=>Promise.all([talk(w),wait(ms)]); // the whole word, and at least ms
 const clips={};
 async function letter(c){const b=clips[c]=clips[c]||await ctx().decodeAudioData(Uint8Array.from(atob(SND[c]),x=>x.charCodeAt(0)).buffer);
-  return {b,play(){src=ctx().createBufferSource();src.buffer=b;src.connect(ctx().destination);src.start()}}}
-async function sounds(w){hush();const me=run;for(const c of w){const l=await letter(c);if(me!==run)return;l.play();await wait(l.b.duration*1000+250);if(me!==run)return}}
+  return {b,play(){src=ctx().createBufferSource();src.buffer=b;src.connect(ctx().destination);const end=new Promise(r=>src.onended=r);src.start();return Promise.race([end,wait(b.duration*1000+1500)])}}}
+async function sounds(w){hush();const me=run;for(const c of w){const l=await letter(c);if(me!==run)return;await l.play();await wait(250);if(me!==run)return}}
 // Correct = the Fun English page's two rising bells, wrong = its two low notes. Both start just after the pop of the press.
 function ding(ok){const c=ctx();(ok?[[784,0,.18],[1175,.14,.5]]:[[247,0,.24],[175,.24,.45]]).forEach(([hz,t,len])=>{const o=c.createOscillator(),g=c.createGain(),s=c.currentTime+.09+t;o.type=ok?"sine":"triangle";o.frequency.value=hz;
   g.gain.setValueAtTime(.0001,s);g.gain.exponentialRampToValueAtTime(ok?.35:.5,s+.02);g.gain.exponentialRampToValueAtTime(.0001,s+len);o.connect(g).connect(c.destination);o.start(s);o.stop(s+len+.05)})}
@@ -181,7 +183,7 @@ function card(){if(mode==="grow")return grow();const w=list[at],L=[...bare(w)];b
  $("u").onclick=()=>{put.pop();paint()};if($("c"))$("c").onclick=()=>done(spelt());
  paint();hear()}
 function bar(){return `<div class="panel" style="--c:var(--${MODES[mode].c})"><div class="bar"><button id="x" aria-label="Stop">×</button><div class="dots">${list.map((_,i)=>`<i class="${i===at?"on":""}"></i>`).join("")}</div><span>${at+1} / ${list.length}</span></div>`}
-const next=async(ms,then)=>{const me=run;await wait(ms);if(me!==run)return;at++;at<list.length?then():end()};
+const next=async(ms,then,w)=>{const me=run;await Promise.all([w&&talk(w),wait(ms)]);if(me!==run)return;at++;at<list.length?then():end()};
 const mark1=ok=>{hush();ding(ok)}; // chime or low notes
 // 1. Say it, tap it, map it: tap one circle for each sound, then find the letter for each sound.
 function tapmap(){list=shuf(TAP);at=0;log=[];tapcard()}
@@ -193,16 +195,17 @@ function tapcard(){const w=list[at],L=[...w],n=L.length,first=[];let t=0,k=0;bus
  <div class="map" id="s">${L.map(()=>"<span></span>").join("")}</div>
  <div class="tiles six hide" id="t">${opts.map(c=>`<button data-c="${c}">${c}</button>`).join("")}</div></div>`;
  const $=i=>document.getElementById(i),dots=[...$("p").children],cells=[...$("s").children];
- const one=c=>{hush();const me=run;Promise.all([letter(c),wait(90)]).then(([l])=>me===run&&l.play())};
+ const one=c=>{hush();const me=run;return Promise.all([letter(c),wait(90)]).then(([l])=>me===run&&l.play())};
  const draw=()=>dots.forEach((b,i)=>{b.className=i<t?"on":i===t?"now":"";b.disabled=i>t});
  $("x").onclick=home;$("h").onclick=()=>say(w);
- $("p").onclick=async e=>{const i=dots.indexOf(e.target.closest("button"));if(i<0||busy)return;one(L[i]);if(i!==t)return;t++;draw();if(t<n)return; // a filled circle plays its sound again
-  $("q").textContent="Map it. Find the letters.";$("t").classList.remove("hide");cells[0].className="now";const me=run;await wait(1100);if(me===run)talk(w)};
+ $("p").onclick=async e=>{const i=dots.indexOf(e.target.closest("button"));if(i<0||busy)return;const heard=one(L[i]);if(i!==t)return;t++;draw();if(t<n)return; // a filled circle plays its sound again
+  busy=true;const me=run,tray=$("t");await heard;await wait(350);if(!tray.isConnected)return; // the last sound finishes before the whole word
+  busy=false;$("q").textContent="Map it. Find the letters.";tray.classList.remove("hide");cells[0].className="now";if(me===run)talk(w)};
  $("t").onclick=e=>{const b=e.target.closest("button");if(!b||b.disabled||busy)return;const c=b.dataset.c;first[k]=first[k]||c;b.disabled=true;
   if(c!==L[k]){mark1(false);const me=run;wait(650).then(()=>{if(me===run)one(L[k])});return} // wrong: hear the sound again
   cells[k].textContent=c;cells[k].className="full";k++;[...$("t").children].forEach(x=>x.disabled=L.slice(0,k).includes(x.dataset.c));
   if(k<n){cells[k].className="now";return one(c)}
-  busy=true;const ans=first.join("");log.push({w,ans,ok:ans===w});mark1(true);const me=run;wait(700).then(()=>{if(me===run){talk(w);next(1500,tapcard)}})};
+  busy=true;const ans=first.join("");log.push({w,ans,ok:ans===w});mark1(true);const me=run;wait(700).then(()=>{if(me===run)next(1300,tapcard,w)})};
  draw();say(w)}
 // 2. Word chains, as in the packs: the arrow shows the part that changes. Listen, then tap the new letter.
 function ladders(){list=LADDERS.flatMap(c=>c.slice(1).map((w,i)=>({page:c,row:i+1,from:c[i].split("-"),to:w.split("-")})));at=0;log=[];rung()}
@@ -217,7 +220,7 @@ function rung(){const {page,row,from,to}=list[at],w=to.join(""),k=to.findIndex((
  const $=i=>document.getElementById(i);$("x").onclick=home;$("h").onclick=()=>canTalk?say(w):sounds(to);$("z").onclick=()=>sounds(to);
  $("t").onclick=async e=>{const b=e.target.closest("button");if(!b||busy)return;busy=true;$("t").classList.add("lock");const c=b.dataset.c,ok=c===need,cell=m.querySelector(".ladder .now");
   log.push({w,ans:to.map((x,i)=>i===k?c:x).join(""),ok});cell.textContent=c;mark1(ok);const me=run;await wait(ok?700:1000);if(me!==run)return;
-  cell.textContent=need;cell.className="full";talk(w);next(ok?1100:2000,rung)};
+  cell.textContent=need;cell.className="full";next(ok?1100:2000,rung,w)};
  both(w)}
 // 3. Blending lines: read and tap every word, then find the words you hear.
 function blending(){list=BLEND;at=0;log=[];line()}
@@ -230,9 +233,9 @@ function line(){const [spot,ws]=list[at],goals=shuf(ws).slice(0,FIND),seen=new S
  const ask=()=>{g++;busy=false;$("t").classList.remove("lock");all.forEach(b=>b.className="");$("q").innerHTML=`Listen.<br>Tap the ${spot<0?"words":"word"} you hear.`;$("b").classList.remove("hide");hearIt()};
  $("x").onclick=home;$("h").onclick=()=>say(goals[g]);if($("z"))$("z").onclick=()=>sounds(goals[g]);
  $("t").onclick=async e=>{const b=e.target.closest("button");if(!b||busy)return;const w=b.dataset.w;
-  if(g<0){say(w);seen.add(w);b.className="on";if(seen.size<ws.length)return;busy=true;const me=run;await wait(1600);if(me===run)ask();else busy=false;return}
+  if(g<0){const spoken=say(w);seen.add(w);b.className="on";if(seen.size<ws.length)return;busy=true;const me=run;await Promise.all([spoken,wait(1200)]);await wait(350);if(me===run)ask();else busy=false;return}
   busy=true;$("t").classList.add("lock");const ok=w===goals[g];log.push({w:goals[g],ans:w,ok});mark1(ok);b.className=ok?"on":"no";const me=run;await wait(700);if(me!==run)return;
-  if(!ok){all.find(x=>x.dataset.w===goals[g]).className="on";talk(goals[g]);await wait(1900);if(me!==run)return}
+  if(!ok){all.find(x=>x.dataset.w===goals[g]).className="on";await said(goals[g],1900);if(me!==run)return}
   if(g+1<goals.length)ask();else next(ok?300:0,line)};
 }
 // Grow the garden: every right letter opens a flower, every wrong letter drops a petal from the big flower.
@@ -256,7 +259,7 @@ function grow(){const w=list[at],need=[...new Set(bare(w))],got=new Set();let mi
   const ok=need.includes(c);if(ok){got.add(c);b.classList.add("hit");blooms[got.size-1].classList.add("open")}else petals[PETALS-++miss].classList.add("drop");
   const won=got.size===need.length;hush();if(!ok||won)ding(ok);draw();if(!won&&miss<PETALS)return;
   busy=true;$("t").classList.add("lock");log.push({w,ans:won?w:[...w].map(c=>c===" "||got.has(c)?c:"_").join(""),ok:won});
-  const me=run;draw(true);await wait(700);if(me!==run)return;talk(w);await wait(2200);if(me!==run)return;at++;at<list.length?card():end()}}
+  const me=run;draw(true);await wait(700);if(me!==run)return;await said(w,2200);if(me!==run)return;at++;at<list.length?card():end()}}
 // Tic-tac-toe. 2 teams: right = take the square, wrong = it stays open. 1 team: a wrong word gives the square to the game.
 let T;
 const mark=t=>t==="X"?'<svg class="mk x" viewBox="0 0 24 24" aria-label="X"><path d="M5 5l14 14M19 5L5 19"/></svg>':t==="O"?'<svg class="mk o" viewBox="0 0 24 24" aria-label="O"><circle cx="12" cy="12" r="7.5"/></svg>':"";
@@ -299,7 +302,7 @@ function link(from){const to=list[at],w=to.join(""),k=to.findIndex((c,i)=>c!==fr
   const c=b.dataset.c,ok=spot===k&&c===need,old=from.join("");log.push({w,ans:from.map((x,i)=>i===spot?c:x).join(""),ok,from:old});set(spot,c);
   hush();ding(ok);const me=run;await wait(ok?700:1000);if(me!==run)return;
   if(!ok){to.forEach((x,i)=>{set(i,x);cells[i].classList.toggle("on",i===k)});$("q").textContent=`${old} → ${w}`}
-  talk(w);await wait(ok?1000:2200);if(me!==run)return;at++;at<list.length?link(to):end()};
+  await said(w,ok?1000:2200);if(me!==run)return;at++;at<list.length?link(to):end()};
  draw();heard()}
 function spelt(){const s=put.map(i=>tiles[i]).join(""),k=list[at].indexOf(" ");return k<0?s:s.slice(0,k)+" "+s.slice(k)}
 function paint(){const w=list[at],s=document.getElementById("s");
@@ -309,7 +312,7 @@ function paint(){const w=list[at],s=document.getElementById("s");
  document.getElementById("u").disabled=!put.length;const k=document.getElementById("c");if(k)k.disabled=put.length<bare(w).length}
 async function done(ans){if(busy)return;busy=true;const w=list[at],ok=ans===w;log.push({w,ans,ok});m.querySelectorAll(".tiles,.go,.slots").forEach(e=>e.classList.add("lock"));
  hush();const me=run;ding(ok);
- if(mode==="ttt"){await wait(700);if(me!==run)return;if(!ok){document.getElementById("s").innerHTML=[...w].map(c=>c===" "?'<span class="gap"></span>':`<span class="full">${c}</span>`).join("");talk(w);await wait(2200);if(me!==run)return}return settle(ok)}
+ if(mode==="ttt"){await wait(700);if(me!==run)return;if(!ok){document.getElementById("s").innerHTML=[...w].map(c=>c===" "?'<span class="gap"></span>':`<span class="full">${c}</span>`).join("");await said(w,2200);if(me!==run)return}return settle(ok)}
  await wait(1000);if(me!==run)return;at++;at<list.length?card():end()}
 function end(){hush();did.add(mode);const go=LIST.includes(mode)&&LIST.find(k=>!did.has(k)); // the next step on the checklist
  m.className="";
