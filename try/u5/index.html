@@ -97,6 +97,9 @@ button.wk{background:#fff;color:inherit;font:800 12px/1.4 var(--r);cursor:defaul
 @media(min-width:700px) and (max-height:900px){.codes{gap:8px;width:80%;align-self:center}.codes button{padding:6px 4px;gap:2px}.codes img{height:50px}}
 @media(max-height:600px){header{padding:4px 12px}.top{min-height:32px}button.wk.me{min-height:30px}}
 @media(max-width:699px) and (max-height:600px){.codes{gap:8px}.codes button{padding:6px 2px;gap:2px;font-size:15px}.codes img{height:58px}}
+.shp{stroke:none;width:100%;height:100%;fill:var(--blue);display:block}.pwd .me{height:clamp(70px,20vh,190px);max-width:80%;object-fit:contain;mix-blend-mode:multiply;align-self:center;margin:auto 0 6px}.pwd .other{margin:8px 0 auto}.three{display:flex;justify-content:center;gap:12px;margin:10px 0 18px}.three i{width:52px;height:52px;border:2.5px dashed #b9b4a8;border-radius:14px;padding:9px;background:#fff}.three .on{border:2.5px solid var(--ink)}
+.six{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;width:min(100%,300px);margin:0 auto}.six button{background:#fff;border:2.5px solid var(--line);border-bottom-width:5px;border-radius:18px;height:clamp(58px,10.5vh,84px);display:grid;place-items:center;padding:0}.six .shp{width:auto;height:min(44px,6vh)}
+@media(min-width:700px) and (max-height:900px){.pwd .me{height:12vh}.first .me{height:20vh}.six{grid-template-columns:repeat(6,1fr);width:100%}}
 .turn{display:flex;align-items:center;justify-content:center;gap:10px}.turn img{width:44px;height:44px;object-fit:contain;background:#fff;border-radius:12px;padding:3px}
 .keep{align-self:center;margin:16px 0 auto}#a{margin-top:16px}
 h1.hi{white-space:nowrap;font-size:min(28px,5.9vw)}
@@ -186,6 +189,9 @@ const LIST=DAYS.map((_,i)=>"d"+(i+1)), GAMES=["mix","grow","match","pop","chain"
 // ?class = the teacher's list: every day and game open, nothing saved.
 const CLASS=/[?&]class\b/.test(location.search), did=new Set(); // did = days finished in class mode
 const CODES=["eagle","chick","nest","opossum","tree hollow","honeybee","hive","crab","fox"]; // a kid's code = the picture circled on the worksheet. Same set and order in every unit.
+// The slip each kid gets: a QR that opens their own picture (?me=fox) and 3 shapes in order. The shapes stop mix-ups between kids, nothing more: they can be read in this file.
+const PASS={"eagle":["heart","circle","triangle"],"chick":["triangle","moon","heart"],"nest":["moon","square","heart"],"opossum":["square","heart","triangle"],"tree hollow":["square","triangle","circle"],"honeybee":["triangle","square","diamond"],"hive":["square","diamond","heart"],"crab":["moon","circle","square"],"fox":["heart","diamond","moon"]}, SHAPES={circle:'<circle cx="12" cy="12" r="10"/>',square:'<rect x="2.5" y="2.5" width="19" height="19" rx="1.5"/>',triangle:'<path d="M12 2.2 22.6 21.5H1.4z"/>',heart:'<path d="M12 21.6C5 16.4 1.6 12.6 1.6 8.3 1.6 5 4 2.8 6.9 2.8c2.1 0 4 1.1 5.1 3.1 1.1-2 3-3.1 5.1-3.1 2.900 0 5.300 2.200 5.300 5.500 0 4.300-3.400 8.100-10.400 13.300z"/>',diamond:'<path d="M12 .8 20.500 12 12 23.200 3.500 12z"/>',moon:'<path d="M15.500 1.800A10.300 10.300 0 1 0 22 16.600 8.600 8.600 0 0 1 15.500 1.800z"/>'};
+const shape=k=>`<svg class="shp" viewBox="0 0 24 24" aria-hidden="true">${SHAPES[k]}</svg>`;
 const NEW={n:TRY?TRY-1:0,last:"",pick:"",pickDay:""}; // n = days finished, last = date of the last one, pick and pickDay = the last game and its date
 const load=(k,d)=>{if(TRY)return d;try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}}, keep=(k,v)=>{if(TRY)return;try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const KIDS=`step-kids-${PAIR}`, NUM="Unit "+UNIT_ID.slice(1), Cap=w=>w.replace(/\b[a-z]/g,c=>c.toUpperCase());
@@ -265,7 +271,7 @@ const BYE=()=>allDone()?`You finished ${NUM}!`:resting()?"See you on Monday! New
 const other=()=>ask(kids.length<2);
 // Brothers and sisters on one device: the kid who still has work today gets the big button.
 function rest(){m.className="restmode";pill();const next=kids.filter(c=>c!==who&&ready(c));m.innerHTML=`<div class="panel first"><img class="me" src="${pic(who)}" alt=""><h1>All done for today!</h1><p class="what">${BYE()}</p>${next.map(c=>`<button class="main big turn" data-c="${c}"><img src="${pic(c)}" alt="">${Cap(c)}'s turn</button>`).join("")}<button class="other" id="not">Another kid is playing</button>${CREDIT}</div>`;
- m.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>use(b.dataset.c));document.getElementById("not").onclick=other}
+ m.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>lock(b.dataset.c));document.getElementById("not").onclick=other}
 function teacher(){pill();const b=(k,d)=>`<button class="main" data-k="${k}">${did.has(k)?"✓ ":""}${MODES[k].t}</button>`;
  m.innerHTML=`<div class="panel"><h1>Phonics practice</h1><p>${UNIT}</p>${[0,1,2].filter(w=>LIST[w*4]).map(w=>`<h2>Week ${w+1}</h2><div class="tlist days">${LIST.slice(w*4,w*4+4).map(k=>b(k,1)).join("")}</div>`).join("")}<h2>Games</h2><div class="tlist">${GAMES.map(k=>b(k)).join("")}</div>${NOTALK}${CREDIT}</div>`;
  m.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>start(b.dataset.k))}
@@ -278,13 +284,20 @@ function change(){hush();m.className="";document.getElementById("wk").disabled=t
  <button class="other" id="a">Another kid is playing</button><button class="other" id="w">This is the wrong picture</button></div>`;
  document.getElementById("k").onclick=home;document.getElementById("a").onclick=other;document.getElementById("w").onclick=()=>{wrong=who;ask(true)}}
 function ask(all){hush();who="";pill();m.className="";const list=all||!kids.length?CODES:kids;
- m.innerHTML=`<div class="panel"><h1>${list===kids?"Who is playing?":"Find your picture."}</h1><p>${list===kids?"Tap your picture.":"Tap the one your teacher circled."}</p>
+ m.innerHTML=`<div class="panel"><h1>${list===kids?"Who is playing?":"Find your picture."}</h1><p>${list===kids?"Tap your picture.":"Tap the one on your slip."}</p>
  <div class="codes${list.length<3?" few":""}">${list.map(c=>`<button data-c="${c}"><img src="${pic(c)}" alt="">${c}</button>`).join("")}</div>
  ${kids.length?`<button class="other" id="o">${list===kids?"Another picture":"Back"}</button>`:""}</div>`;
- m.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>kids.includes(b.dataset.c)?use(b.dataset.c):sure(b.dataset.c));
+ m.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>enter(b.dataset.c));
  if(kids.length)document.getElementById("o").onclick=()=>{wrong="";ask(list===kids)}}
-function sure(c){m.innerHTML=`<div class="panel"><div class="codes one"><button disabled><img src="${pic(c)}" alt="">${c}</button></div><h1>Is this your picture?</h1><div class="two-btn" style="margin:18px 0 auto"><button class="say alt" id="n">No</button><button class="say" id="y">Yes</button></div></div>`;
- document.getElementById("y").onclick=()=>use(c,true);document.getElementById("n").onclick=()=>ask(true)}
+function lock(c){hush();m.className="";const me=PASS[c];let got=[];
+ m.innerHTML=`<div class="panel pwd"><img class="me" src="${pic(c)}" alt=""><h1>Hello, ${Cap(c)}!</h1><p class="what" id="lt" role="status">Tap your 3 shapes.</p><div class="three">${"<i></i>".repeat(3)}</div>
+ <div class="six">${Object.keys(SHAPES).map(k=>`<button data-s="${k}" aria-label="${k}">${shape(k)}</button>`).join("")}</div><button class="other" id="no">I'm not ${Cap(c)}.</button></div>`;
+ const slots=[...m.querySelectorAll(".three i")],show=()=>slots.forEach((e,i)=>{e.innerHTML=got[i]?shape(got[i]):"";e.className=got[i]?"on":""});
+ document.getElementById("no").onclick=()=>ask(true);
+ m.querySelectorAll("[data-s]").forEach(b=>b.onclick=async()=>{if(got.length>2)return;got.push(b.dataset.s);show();if(got.length<3)return;const ok=got.every((k,i)=>k===me[i]);ding(ok);await wait(ok?650:900);if(!m.contains(b))return;if(ok)return use(c,!kids.includes(c));got=[];show();document.getElementById("lt").textContent="Try again. Look at your slip."})}
+// ?me=fox, from the QR on the slip. The only picture on this device opens without the shapes.
+const ME=CODES.find(c=>c.replace(" ","-")===(/[?&]me=([a-z-]+)/.exec(location.search)||[])[1]);
+const enter=c=>kids.length===1&&kids[0]===c?use(c):lock(c);
 function start(k){if(!isOpen(k))return home();hello=false;mode=k;document.getElementById("wk").disabled=true;ctx();if(canTalk)speechSynthesis.speak(new SpeechSynthesisUtterance("")); // opens the voice on iPhone, as on the Fun page
  scrollTo(0,0);if(LIST.includes(k))return startDay(k);if(k==="ttt")return CLASS?teams():(T={solo:true,b:Array(9).fill(""),turn:"X",q:shuf(WORDS)},board());if(k==="chain")return chain();if(k==="match")return pairs();if(k==="pop")return pop6();list=shuf(WORDS);if(k==="grow"||!CLASS)list=list.slice(0,ROUND);at=0;log=[];card();scrollTo(0,0)}
 function card(){if(mode==="grow")return grow();const w=list[at],L=[...bare(w)];busy=false;put=[];
@@ -522,6 +535,6 @@ function end(){hush();played();
  if(CLASS){document.getElementById("again").onclick=()=>start(mode);document.getElementById("more").onclick=home}scrollTo(0,0)}
 document.getElementById("wk").onclick=change;
 pill();flush();
-CLASS?home():TRY?use("eagle"):kids.length===1?use(kids[0]):ask();
+CLASS?home():ME?enter(ME):TRY?use("eagle"):kids.length===1?use(kids[0]):ask();
 }
 </script></body></html>
