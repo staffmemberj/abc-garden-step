@@ -97,6 +97,7 @@ button.wk{background:#fff;color:inherit;font:800 12px/1.4 var(--r);cursor:defaul
 @media(min-width:700px) and (max-height:900px){.codes{gap:8px;width:80%;align-self:center}.codes button{padding:6px 4px;gap:2px}.codes img{height:50px}}
 @media(max-height:600px){header{padding:4px 12px}.top{min-height:32px}button.wk.me{min-height:30px}}
 @media(max-width:699px) and (max-height:600px){.codes{gap:8px}.codes button{padding:6px 2px;gap:2px;font-size:15px}.codes img{height:58px}}
+.turn{display:flex;align-items:center;justify-content:center;gap:10px}.turn img{width:44px;height:44px;object-fit:contain;background:#fff;border-radius:12px;padding:3px}
 .keep{align-self:center;margin:16px 0 auto}#a{margin-top:16px}
 h1.hi{white-space:nowrap;font-size:min(28px,5.9vw)}
 .skills{flex:1;display:flex;justify-content:center;gap:4px}.skills span{display:grid;justify-items:center;font-size:12px;line-height:1.2;padding:4px 7px;border-radius:12px;color:#6b7280}.skills .on{background:var(--blue);color:#fff}.skills .did{color:var(--blue)}
@@ -192,7 +193,7 @@ let hello=false, wrong=""; // hello = greet a returning kid, wrong = the picture
 let who="",S={...NEW},kids=load(KIDS,[]).filter(c=>CODES.includes(c)); // kids = the pictures used on this device, kept for the pair of units (5 and 6)
 const save=()=>keep(slot(UNIT_ID,who),S);
 const slot=(u,c)=>`step-${u}-${c.replace(" ","_")}`;
-function use(c,go){hello=kids.includes(c);if(wrong)go=false; // go = a new picture starts right away
+function use(c,go){hello=kids.includes(c);if(!hello||wrong&&wrong!==c)picked(c,wrong!==c&&wrong);if(wrong)go=false; // go = a new picture starts right away
  if(wrong&&wrong!==c){kids=kids.filter(k=>k!==wrong);if(!hello)PAIR.replace("u","").split("-").forEach(n=>{const o=load(slot("u"+n,wrong));if(o){keep(slot("u"+n,c),o);localStorage.removeItem(slot("u"+n,wrong))}});hello=false} // a wrong first tap: the list moves to the right picture
  wrong="";who=c;S={...NEW,...load(slot(UNIT_ID,c),{})};if(!kids.includes(c))kids.push(c);keep(KIDS,kids);go?begin():home()}
 // The record: one row for each finished step goes to Brian's Google Sheet through a Google Form. Picture only, no names. Never from ?class.
@@ -203,6 +204,10 @@ async function flush(){if(sending||!LIVE&&!window.TEST_SEND)return;sending=true;
  while(rows.length){try{await fetch(FORM,{method:"POST",mode:"no-cors",keepalive:true,body:new URLSearchParams(rows[0])})}catch(e){break}rows.shift();keep("step-rows",rows)}sending=false}
 function record(k){const bad=log.filter(r=>!r.ok).map(r=>`${r.w} → ${r.ans}`).join(", ");
  rows.push({"entry.1333248786":who,"entry.33501157":NUM,"entry.432279287":MODES[k].t,"entry.784850567":`${log.filter(r=>r.ok).length} of ${log.length}`,"entry.847667331":bad||"none"});keep("step-rows",rows);flush()}
+// One row when a picture is picked, so Brian sees which ones are in use. The device code is made up here and says nothing about the family:
+// two pictures with one code share a device, one picture with two codes is on two devices.
+let DEV=load("step-device","");if(!DEV){const n=Math.random()*2160|0;DEV="ABCDEFGHJKLMNPQRSTUVWXYZ"[n/90|0]+(10+n%90);if(!CLASS)keep("step-device",DEV)}
+function picked(c,was){rows.push({"entry.1333248786":c,"entry.33501157":NUM,"entry.432279287":"Picked a picture","entry.784850567":"-","entry.847667331":`device ${DEV}${was?", was "+was:""}`});keep("step-rows",rows);flush()}
 addEventListener("online",flush);
 const day=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 const week=s=>{const d=new Date(s+"T12:00");d.setDate(d.getDate()-(d.getDay()+6)%7);return day(d)}; // the Monday of that week
@@ -211,6 +216,7 @@ const resting=()=>S.n>0&&S.n%4===0&&week(S.last)===week(day()); // this week's 4
 const fresh=()=>{if(allDone()&&week(S.last)!==week(day())){S={...NEW};save()}};
 const game=()=>DAYS[S.n-1].g; // the game that goes with the day just finished
 const gameDue=()=>doneToday()&&S.pickDay!==day();
+const ready=c=>{const mine=S;S={...NEW,...load(slot(UNIT_ID,c),{})};const yes=allDone()?week(S.last)!==week(day()):gameDue()||!doneToday()&&!resting();S=mine;return yes}; // this kid still has something to do today
 const isOpen=k=>CLASS||(LIST.includes(k)?LIST[S.n]===k&&!doneToday()&&!resting():gameDue()&&k===game());
 function finish(k){if(CLASS)return did.add(k);if(LIST[S.n]===k&&!doneToday()){S.n++;S.last=day();save();record(k)}}
 function played(){if(CLASS||!gameDue())return;S.pick=mode;S.pickDay=day();save()} // one round, then done for the day
@@ -253,10 +259,13 @@ const begin=()=>gameDue()?start(game()):doneToday()||resting()||allDone()?home()
 // One button. (A phone gives no sound until the first tap, so the words can't start by themselves on a page that was just opened.)
 function home(){hush();fresh();m.className="homemode";if(CLASS)return teacher();pill();const due=gameDue();
  if((doneToday()||resting()||allDone())&&!due)return rest();
- m.innerHTML=`<div class="panel first"><img class="me" src="${pic(who)}" alt=""><h1 class="hi">${hello?"Welcome back":"Hello"}, ${Cap(who)}!</h1><p class="what">${due?"Game time":`Day ${S.n+1}`}</p><button class="main big" id="go">${due?"Play":"Start"}</button>${NOTALK}${CREDIT}</div>`;
- document.getElementById("go").onclick=begin}
+ m.innerHTML=`<div class="panel first"><img class="me" src="${pic(who)}" alt=""><h1 class="hi">${hello?"Welcome back":"Hello"}, ${Cap(who)}!</h1><p class="what">${due?"Game time":`Day ${S.n+1}`}</p><button class="main big" id="go">${due?"Play":"Start"}</button><button class="other" id="not">I'm not ${Cap(who)}.</button>${NOTALK}${CREDIT}</div>`;
+ document.getElementById("go").onclick=begin;document.getElementById("not").onclick=other}
 const BYE=()=>allDone()?`You finished ${NUM}!`:resting()?"See you on Monday! New words are coming.":"See you tomorrow!";
-function rest(){m.className="restmode";pill();m.innerHTML=`<div class="panel first"><img class="me" src="${pic(who)}" alt=""><h1>All done for today!</h1><p class="what">${BYE()}</p>${CREDIT}</div>`}
+const other=()=>ask(kids.length<2);
+// Brothers and sisters on one device: the kid who still has work today gets the big button.
+function rest(){m.className="restmode";pill();const next=kids.filter(c=>c!==who&&ready(c));m.innerHTML=`<div class="panel first"><img class="me" src="${pic(who)}" alt=""><h1>All done for today!</h1><p class="what">${BYE()}</p>${next.map(c=>`<button class="main big turn" data-c="${c}"><img src="${pic(c)}" alt="">${Cap(c)}'s turn</button>`).join("")}<button class="other" id="not">Another kid is playing</button>${CREDIT}</div>`;
+ m.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>use(b.dataset.c));document.getElementById("not").onclick=other}
 function teacher(){pill();const b=(k,d)=>`<button class="main" data-k="${k}">${did.has(k)?"✓ ":""}${MODES[k].t}</button>`;
  m.innerHTML=`<div class="panel"><h1>Phonics practice</h1><p>${UNIT}</p>${[0,1,2].filter(w=>LIST[w*4]).map(w=>`<h2>Week ${w+1}</h2><div class="tlist days">${LIST.slice(w*4,w*4+4).map(k=>b(k,1)).join("")}</div>`).join("")}<h2>Games</h2><div class="tlist">${GAMES.map(k=>b(k)).join("")}</div>${NOTALK}${CREDIT}</div>`;
  m.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>start(b.dataset.k))}
@@ -267,7 +276,7 @@ function pill(){const e=document.getElementById("wk");e.innerHTML=CLASS?NUM+" ·
 function change(){hush();m.className="";document.getElementById("wk").disabled=true;
  m.innerHTML=`<div class="panel"><div class="codes one"><button disabled><img src="${pic(who)}" alt="">${who}</button></div><h1>You are ${Cap(who)}.</h1><button class="say keep" id="k">Keep playing</button>
  <button class="other" id="a">Another kid is playing</button><button class="other" id="w">This is the wrong picture</button></div>`;
- document.getElementById("k").onclick=home;document.getElementById("a").onclick=()=>ask(kids.length<2);document.getElementById("w").onclick=()=>{wrong=who;ask(true)}}
+ document.getElementById("k").onclick=home;document.getElementById("a").onclick=other;document.getElementById("w").onclick=()=>{wrong=who;ask(true)}}
 function ask(all){hush();who="";pill();m.className="";const list=all||!kids.length?CODES:kids;
  m.innerHTML=`<div class="panel"><h1>${list===kids?"Who is playing?":"Find your picture."}</h1><p>${list===kids?"Tap your picture.":"Tap the one your teacher circled."}</p>
  <div class="codes${list.length<3?" few":""}">${list.map(c=>`<button data-c="${c}"><img src="${pic(c)}" alt="">${c}</button>`).join("")}</div>
