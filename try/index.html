@@ -436,7 +436,7 @@ let stopRec=null;const MIC={echoCancellation:false,noiseSuppression:false,autoGa
 const session=t=>{try{if(navigator.audioSession)navigator.audioSession.type=t}catch(e){}}; // iPhone: loudspeaker
 async function playBuf(buf,from=0,gain=1){const c=ctx();await Promise.race([c.resume(),wait(400)]);await new Promise(r=>{const s=src=c.createBufferSource(),g=c.createGain();s.buffer=buf;g.gain.value=gain;s.connect(g).connect(c.destination);s.onended=r;s.start(0,from);setTimeout(r,(buf.duration-from)*1000+500)})}
 // Phones change their sound path when the mic closes. Close our sound, wait, open it and play silence, so the example isn't cut.
-async function settle(){const c=ctx();await Promise.race([c.suspend().catch(()=>{}),wait(300)]);await wait(500);await playBuf(c.createBuffer(1,Math.round(c.sampleRate*.35),c.sampleRate))}
+async function reopen(){const c=ctx();await Promise.race([c.suspend().catch(()=>{}),wait(300)]);await wait(500);await playBuf(c.createBuffer(1,Math.round(c.sampleRate*.35),c.sampleRate))}
 async function recordVoice(stream,ms=2500){const mr=new MediaRecorder(stream),parts=[];mr.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};const ended=new Promise(r=>mr.onstop=r);mr.start();
  await Promise.race([wait(ms),new Promise(r=>stopRec=r)]);stopRec=null;if(mr.state!=="inactive")mr.stop();await ended;return new Blob(parts,{type:mr.mimeType}).arrayBuffer().then(b=>ctx().decodeAudioData(b))}
 function listenFor(buf){const x=buf.getChannelData(0),n=Math.round(buf.sampleRate*.03),v=[];for(let i=0;i+n<=x.length;i+=n){let t=0;for(let j=i;j<i+n;j++)t+=x[j]*x[j];v.push(Math.sqrt(t/n))}
@@ -451,7 +451,7 @@ function sayCard(){const d=DAY[dw];let quietTries=0;m.className="daymode";m.inne
    session("play-and-record");stream=await navigator.mediaDevices.getUserMedia({audio:MIC});if(me!==run)return;
    mic.classList.add("rec");msg("Say it now!");const buf=await recordVoice(stream);mic.classList.remove("rec");stream.getTracks().forEach(t=>t.stop());session("playback");if(me!==run)return;
    const v=listenFor(buf);if(!v.heard){msg("I can't hear you. Say it louder!");if(++quietTries>1)open();return}
-   msg("");await settle();if(me!==run)return;msg("Listen: teacher");await said(d.w,700);if(me!==run)return;await wait(350);msg("Listen: you");await playBuf(buf,v.from,v.gain);if(me!==run)return;
+   msg("");await reopen();if(me!==run)return;msg("Listen: teacher");await said(d.w,700);if(me!==run)return;await wait(350);msg("Listen: you");await playBuf(buf,v.from,v.gain);if(me!==run)return;
    msg("Say it again, or tap Next.");open()
   }catch(e){if(me===run){msg("No microphone here. Say it 3 times out loud.");open()}}
   finally{if(stream)stream.getTracks().forEach(t=>t.stop());session("playback");if(me===run){mic.classList.remove("rec");lock(false)}}};
