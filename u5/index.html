@@ -69,6 +69,7 @@ h1,h2,p{margin:0}h1{font:800 26px/1.2 var(--r)}h2{font:800 22px/1.25 var(--r)}
 .garden{stroke:none;width:100%;height:clamp(120px,23vh,190px);margin:4px 0;flex:none}
 .scene{display:flex;align-items:center;gap:10px;margin:6px 0}.scene .garden{flex:1}.scene img{flex:none;width:32%;height:clamp(96px,20vh,170px);object-fit:contain;mix-blend-mode:multiply}
 .left{font-weight:800;font-size:14px;margin-bottom:2px}
+.growmode .gl{display:flex;align-items:center;justify-content:center;gap:14px;margin:6px 0 10px}.growmode .gl .left{margin:0}.tiles.abc.few{grid-template-columns:repeat(4,1fr);gap:9px}.tiles.abc.few button{height:58px;font-size:32px}@media(min-width:700px) and (max-height:800px){.tiles.abc.few button{height:50px}.growmode .gl{margin:2px 0 6px}}
 .slots .line{border-bottom:4px solid var(--ink)}
 .tiles .hit:disabled{opacity:1;background:var(--blue);border-color:var(--blue);color:#fff}
 
@@ -281,7 +282,7 @@ const NEVER=/^(fu(ck|k|c)|di(ck|k|c)|co(ck|k|c)|su(ck|k)|ti[td]|cu[mn]|fa[gt]|a.
 const MODES={
  match:{t:"Find the pairs"},pop:{t:"Pop the word"},
  mix:{t:"Unit words",d:"Put the letters in order."},
- grow:{t:"Grow the garden",d:"Guess the letters. Save the petals."},
+ grow:{t:"Grow the garden",d:"Listen. Spell it. Save the petals."},
  ttt:{t:"Tic-tac-toe",d:"Spell to take a square."},
  chain:{t:"Find the change",d:"Which part changes?"}};
 const TRY=0; // preview pages only: which day to show. Nothing is saved or sent.
@@ -414,7 +415,7 @@ function lock(c){hush();m.className="";const me=PASS[c];let got=[];
 const ME=CODES.find(c=>c.replace(" ","-")===(/[?&]me=([a-z-]+)/.exec(location.search)||[])[1]);
 const enter=c=>kids.length===1&&kids[0]===c?use(c):lock(c);
 function start(k){if(!isOpen(k))return home();hello=false;mode=k;document.getElementById("wk").disabled=true;ctx();if(canTalk)speechSynthesis.speak(new SpeechSynthesisUtterance("")); // opens the voice on iPhone, as on the Fun page
- scrollTo(0,0);if(LIST.includes(k))return startDay(k);if(k==="ttt")return CLASS?teams():(T={solo:true,b:Array(9).fill(""),turn:"X",q:shuf(WORDS)},board());if(k==="chain")return chain();if(k==="match")return pairs();if(k==="pop")return pop6();list=shuf(WORDS);if(k==="grow"||!CLASS)list=list.slice(0,ROUND);at=0;log=[];card();scrollTo(0,0)}
+ scrollTo(0,0);if(LIST.includes(k))return startDay(k);if(k==="ttt")return CLASS?teams():(T={solo:true,b:Array(9).fill(""),turn:"X",q:shuf(WORDS)},board());if(k==="chain")return chain();if(k==="match")return pairs();if(k==="pop")return pop6();list=(k==="grow"?growWords():shuf(WORDS));if(k==="grow"||!CLASS)list=list.slice(0,ROUND);at=0;log=[];card();scrollTo(0,0)}
 function card(){if(mode==="grow")return grow();const w=list[at],L=[...bare(w)];busy=false;put=[];
  do tiles=shuf(L);while(tiles.join("")===L.join(""));
  m.className="";
@@ -574,19 +575,26 @@ function garden(need){const G="#1f9e45",C=["#dc302b","#4d8fd6","#ff8fb0","#fffff
  ${xs.map((x,i)=>{const y=62+(i%2)*18;return `<path d="M${x} 118V${y}" stroke="${G}" stroke-width="3.5" fill="none"/><path d="M${x} ${y+30}q10-10 13-2q-5 7-13 2" fill="${G}"/><g class="bud"><ellipse cx="${x}" cy="${y-3}" rx="5" ry="8" fill="${G}"/></g>${flower(x,y-4,.55,C[i%4],6,"bloom")}`}).join("")}
  <path d="M160 116V50" stroke="${G}" stroke-width="6" fill="none"/><path d="M160 98q-24-18-32-2q12 14 32 2M160 88q24-18 32-2q-12 14-32 2" fill="${G}"/>
  ${flower(160,42,1.35,"#ffbe00",PETALS,"big")}</svg>`}
+// Easier since Dec 27, 2026 (Brian: "the guess the letter game is kind of hard"): words from the days already done (today's first), the word is spoken, and 8 letters instead of 26.
+function growWords(){const n=CLASS?DAYS.length:Math.max(1,S.n),D=DAYS.slice(0,n).map(d=>d.words.map(x=>x.w));return [...new Set([...(CLASS?[]:shuf(D[n-1])),...shuf(D.flat())])]}
+const NOTWITH={a:"eu",e:"ia",i:"e",o:"u",u:"oa",c:"kqs",k:"cq",s:"zcx",z:"s",f:"v",v:"f",b:"dp",d:"bt",p:"b",t:"d",m:"n",n:"m",g:"j",j:"g",x:"sz",w:"u"}; // letters that sound or look too close stay out
+function growLetters(need){const no=new Set(need.flatMap(c=>[c,...(NOTWITH[c]||"")])),L=[...need],size=Math.max(8,need.length+3),v=shuf([..."aeiou"].filter(c=>!no.has(c)))[0];if(v)L.push(v);
+ for(const c of shuf([..."bcdfghjklmnprstvwz"].filter(c=>!no.has(c))))if(L.length<size)L.push(c);return L.sort()}
 function grow(){const w=list[at],need=[...new Set(bare(w))],got=new Set();let miss=0;busy=false;
  m.className="abcmode growmode";
- m.innerHTML=`${bar()}<div class="scene">${garden(need)}<img src="${pic(w)}" alt=""></div><p class="left" id="l" aria-live="polite"></p><div class="slots" id="s" style="--n:${bare(w).length}"></div>
- <div class="tiles abc" id="t">${[..."abcdefghijklmnopqrstuvwxyz"].map(c=>`<button data-c="${c}">${c}</button>`).join("")}</div></div>`;
+ m.innerHTML=`${bar()}<div class="scene">${garden(need)}<img src="${pic(w)}" alt=""></div><div class="gl"><button class="say" id="h">${EAR} Listen</button><p class="left" id="l" aria-live="polite"></p></div><div class="slots" id="s" style="--n:${bare(w).length}"></div>
+ <div class="tiles abc few" id="t">${growLetters(need).map(c=>`<button data-c="${c}">${c}</button>`).join("")}</div></div>`;
  const $=i=>document.getElementById(i),petals=[...m.querySelectorAll(".big .petal")],blooms=[...m.querySelectorAll(".bloom")];
  const draw=all=>{$("s").innerHTML=[...w].map(c=>c===" "?'<span class="gap"></span>':`<span class="line ${got.has(c)?"full":""}">${got.has(c)||all?c:""}</span>`).join("");
-  $("l").textContent=`Guess the letters. ${PETALS-miss} ${PETALS-miss===1?"petal":"petals"} left`};
+  $("l").textContent=`${PETALS-miss} ${PETALS-miss===1?"petal":"petals"} left`};
+ let voice=hear();$("h").onclick=()=>{if(!busy)voice=hear()};
  $("x").onclick=home;draw();
  $("t").onclick=async e=>{const b=e.target.closest("button");if(!b||b.disabled||busy)return;const c=b.dataset.c;b.disabled=true;
   const ok=need.includes(c);if(ok){got.add(c);b.classList.add("hit");blooms[got.size-1].classList.add("open")}else petals[PETALS-++miss].classList.add("drop");
-  const won=got.size===need.length;hush();if(!ok||won)ding(ok);draw();if(!won&&miss<PETALS)return;
-  busy=true;$("t").classList.add("lock");log.push({w,ans:won?w:[...w].map(c=>c===" "||got.has(c)?c:"_").join(""),ok:won});
-  const me=run;draw(true);await wait(700);if(me!==run)return;await said(w,2200);if(me!==run)return;at++;at<list.length?card():end()}}
+  const won=got.size===need.length,over=won||miss>=PETALS,me=run;if(over){busy=true;$("t").classList.add("lock")}draw();
+  if(!ok||won){await Promise.race([voice,wait(2500)]);if(me!==run)return;ding(ok)}if(!over)return; // the word is never cut off by a sound
+  log.push({w,ans:won?w:[...w].map(c=>c===" "||got.has(c)?c:"_").join(""),ok:won});
+  draw(true);await wait(700);if(me!==run)return;await said(w,2200);if(me!==run)return;at++;at<list.length?card():end()}}
 // Tic-tac-toe. 2 teams: right = take the square, wrong = it stays open. 1 team: a wrong word gives the square to the game.
 let T;
 const mark=t=>t==="X"?'<svg class="mk x" viewBox="0 0 24 24" aria-label="X"><path d="M5 5l14 14M19 5L5 19"/></svg>':t==="O"?'<svg class="mk o" viewBox="0 0 24 24" aria-label="O"><circle cx="12" cy="12" r="7.5"/></svg>':"";
