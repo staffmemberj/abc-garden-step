@@ -96,6 +96,8 @@ export function clean(b, old) {
   const g = num(b.g, 400), o = old || { g: 0, days: [] };
   if (g === null || g > o.g + 40 || !DAY.test(b.day || "")) return null;
   const r = { g: Math.max(g, o.g), days: [...new Set([...o.days, b.day])].sort().slice(-40), vis: (Array.isArray(b.vis) ? b.vis : []).filter(x => /^[a-z ]{1,20}$/.test(x)).slice(0, 60) };
+  // Special garden things: g<Monday or week start> = every day of a week, u<unit>, c<class goal>, each with its place 0-5.
+  r.sp = { ...o.sp, ...Object.fromEntries(Object.entries(b.sp && typeof b.sp === "object" ? b.sp : {}).filter(([k, v]) => /^(g20\d\d-\d\d-\d\d|u\d\d|c\d\d)$/.test(k) && num(v, 5) !== null).slice(0, 120)) };
   if (b.app === "step") {
     r.u = { ...o.u }; const s = b.st || {}, n = num(s.n, 40);
     if (g >= o.g && /^u\d{1,2}$/.test(b.unit || "") && n !== null) r.u[b.unit] = { n, last: DAY.test(s.last) ? s.last : "", pick: /^[a-z]{1,8}$/.test(s.pick) ? s.pick : "", pickDay: DAY.test(s.pickDay) ? s.pickDay : "", ...(s.fin ? { fin: 1 } : {}) };
@@ -112,6 +114,15 @@ async function list(env) {
   const fam = rows.filter(r => r.c !== "teacher"), left = fam.filter(r => !r.ok);
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reminder setup list</title><style>body{margin:0;padding:20px 16px;font:17px/1.5 system-ui,sans-serif;color:#1e272e;background:#f4f0e6}main{max-width:980px;margin:auto}h1{font-size:26px;margin:0 0 4px}p{margin:0 0 16px}div{overflow-x:auto;background:#fff;border-radius:14px}table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{text-align:left;padding:10px 14px;border-bottom:1px solid #e6e1d5}thead th{font-size:15px}b{color:#2b5f9c}</style></head><body><main><h1>${fam.length - left.length} of ${fam.length} codes have finished setup</h1><p>Codes that still need help are at the top.</p><div><table><thead><tr><th>Code</th><th>Setup</th><th>Reminder</th><th>Last Fun day</th><th>Last Step day</th><th>Reminders</th></tr></thead><tbody>${[...left, ...fam.filter(r => r.ok), ...rows.filter(r => r.c === "teacher")].map(r => r.html).join("")}</tbody></table></div></main></body></html>`;
 }
+// The class garden: only totals, never who. n = finished days of the whole class, g[0] = how many kids have their 1st golden animal, g[1] their 2nd ..., u = the same for whole units.
+export async function klass(env, app) {
+  const o = { n: 0, g: [], u: [] };
+  for (const r of await Promise.all(CODES.map(code => kid(env, { app, code })))) if (r) {
+    o.n += r.g || 0;
+    for (const t of ["g", "u"]) Object.keys(r.sp || {}).filter(k => k[0] === t).forEach((_, i) => { o[t][i] = (o[t][i] || 0) + 1 });
+  }
+  return o;
+}
 export default {
   async scheduled(e, env) { await daily(env, e.scheduledTime) },
   async fetch(req, env) {
@@ -124,6 +135,7 @@ export default {
     if (req.headers.get("Origin") !== SITE) return json({ error: "origin" }, 403);
     if (req.method === "GET") {
       if (p === "/app/key") return json({ pub: (await vapid(env)).pub });
+      if (p === "/app/class") { const app = u.searchParams.get("app"); return APPS.includes(app) ? json(await klass(env, app)) : json({ error: "bad" }, 400) }
       const k = kidOf({ app: u.searchParams.get("app"), code: u.searchParams.get("code") });
       return p === "/app/state" && k ? json(await kid(env, k) || {}) : json({ error: "bad" }, 400);
     }
