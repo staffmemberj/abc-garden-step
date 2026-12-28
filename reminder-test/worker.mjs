@@ -100,6 +100,9 @@ export function clean(b, old) {
   r.sp = { ...o.sp, ...Object.fromEntries(Object.entries(b.sp && typeof b.sp === "object" ? b.sp : {}).filter(([k, v]) => /^(g20\d\d-\d\d-\d\d|[uce]\d\d)$/.test(k) && num(v, 5) !== null).slice(0, 120)) };
   // When and for what each sticker was earned (the sticker book). The first note stays.
   r.log = { ...Object.fromEntries(Object.entries(b.log && typeof b.log === "object" ? b.log : {}).filter(([k, v]) => /^(i\d{1,3}|v[a-z ]{1,20}|g20\d\d-\d\d-\d\d|[uce]\d\d)$/.test(k) && /^20\d\d-\d\d-\d\d(u\d{1,2}(w\d{1,2})?d\d{1,2})?$/.test(v)).slice(0, 600)), ...o.log };
+  // The upgrade machine: stickers it made shiny, and its bars (n = garden stickers, m = event stickers, c = all games, d = last day, k = the sticker in it).
+  r.sh = [...new Set([...(o.sh || []), ...(Array.isArray(b.sh) ? b.sh : []).filter(k => /^(i\d{1,3}|e\d\d)$/.test(k))])].slice(0, 200);
+  const p = b.up || {}; if (num(p.n, 5) !== null && num(p.c, 400) !== null && p.c >= (o.up ? o.up.c : 0)) r.up = { n: p.n, m: num(p.m, 5) || 0, c: p.c, d: DAY.test(p.d) ? p.d : "", k: /^(i\d{1,3}|e\d\d)$/.test(p.k) ? p.k : "" }; else if (o.up) r.up = o.up;
   if (b.app === "step") {
     r.u = { ...o.u }; const s = b.st || {}, n = num(s.n, 40);
     if (g >= o.g && /^u\d{1,2}$/.test(b.unit || "") && n !== null) r.u[b.unit] = { n, last: DAY.test(s.last) ? s.last : "", pick: /^[a-z]{1,8}$/.test(s.pick) ? s.pick : "", pickDay: DAY.test(s.pickDay) ? s.pickDay : "", ...(s.fin ? { fin: 1 } : {}) };
