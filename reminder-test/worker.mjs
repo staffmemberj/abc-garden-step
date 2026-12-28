@@ -142,14 +142,14 @@ export default {
       return p === "/app/state" && k ? json({ ...await kid(env, k), ev: await env.KV.get("e:" + k.code, "json") || {} }) : json({ error: "bad" }, 400);
     }
     let b; try { const t = await req.text(); if (t.length > 30000) throw 0; b = JSON.parse(t) || {} } catch { return json({ error: "bad" }, 400) }
-    // Event stickers (Brian sends them from his phone). Only with his key. No codes = just the list of who has what.
+    // Event stickers (Brian sends them from his phone). Only with his key. No codes = just the list of who has what. codes = who came, shiny = the ones who get the shiny sticker. Saved as {e01: day} or {e01: day + "s"}.
     if (p === "/app/event") {
       if (b64(await crypto.subtle.digest("SHA-256", te.encode(String(b.k || "")))) !== LOCK) return json({ error: "key" }, 403);
       const ev = Object.fromEntries(await Promise.all(ALL.map(async c => [c, await env.KV.get("e:" + c, "json") || {}])));
       if (b.e === undefined) return json({ ev });
-      if (!/^e\d\d$/.test(b.e) || !Array.isArray(b.codes) || b.codes.some(c => !ALL.includes(c))) return json({ error: "bad" }, 400);
+      if (!/^e\d\d$/.test(b.e) || !Array.isArray(b.codes) || b.codes.some(c => !ALL.includes(c)) || !Array.isArray(b.shiny || [])) return json({ error: "bad" }, 400);
       const day = japan(Date.now()).day;
-      for (const c of ALL) { const on = b.codes.includes(c), has = b.e in ev[c]; if (on === has) continue; if (on) ev[c][b.e] = day; else delete ev[c][b.e]; await env.KV.put("e:" + c, JSON.stringify(ev[c])) }
+      for (const c of ALL) { const was = ev[c][b.e], to = b.codes.includes(c) ? (was || day).slice(0, 10) + ((b.shiny || []).includes(c) ? "s" : "") : undefined; if (was === to) continue; if (to) ev[c][b.e] = to; else delete ev[c][b.e]; await env.KV.put("e:" + c, JSON.stringify(ev[c])) }
       return json({ ev });
     }
     if (p === "/app/done") {
