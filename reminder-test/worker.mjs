@@ -97,14 +97,16 @@ export function clean(b, old) {
   if (g === null || g > o.g + 40 || !DAY.test(b.day || "")) return null;
   const r = { g: Math.max(g, o.g), days: [...new Set([...o.days, b.day])].sort().slice(-40), vis: (Array.isArray(b.vis) ? b.vis : []).filter(x => /^[a-z ]{1,20}$/.test(x)).slice(0, 60) };
   // Special garden things: g<Monday or week start> = every day of a week, u<unit>, c<class goal>, each with its place 0-5.
-  r.sp = { ...o.sp, ...Object.fromEntries(Object.entries(b.sp && typeof b.sp === "object" ? b.sp : {}).filter(([k, v]) => /^(g20\d\d-\d\d-\d\d|u\d\d|c\d\d)$/.test(k) && num(v, 5) !== null).slice(0, 120)) };
+  r.sp = { ...o.sp, ...Object.fromEntries(Object.entries(b.sp && typeof b.sp === "object" ? b.sp : {}).filter(([k, v]) => /^(g20\d\d-\d\d-\d\d|[uce]\d\d)$/.test(k) && num(v, 5) !== null).slice(0, 120)) };
+  // When and for what each sticker was earned (the sticker book). The first note stays.
+  r.log = { ...Object.fromEntries(Object.entries(b.log && typeof b.log === "object" ? b.log : {}).filter(([k, v]) => /^(i\d{1,3}|v[a-z ]{1,20}|g20\d\d-\d\d-\d\d|[uce]\d\d)$/.test(k) && /^20\d\d-\d\d-\d\d(u\d{1,2}(w\d{1,2})?d\d{1,2})?$/.test(v)).slice(0, 600)), ...o.log };
   if (b.app === "step") {
     r.u = { ...o.u }; const s = b.st || {}, n = num(s.n, 40);
     if (g >= o.g && /^u\d{1,2}$/.test(b.unit || "") && n !== null) r.u[b.unit] = { n, last: DAY.test(s.last) ? s.last : "", pick: /^[a-z]{1,8}$/.test(s.pick) ? s.pick : "", pickDay: DAY.test(s.pickDay) ? s.pickDay : "", ...(s.fin ? { fin: 1 } : {}) };
   } else r.done = { ...o.done, ...Object.fromEntries(Object.entries(b.done || {}).filter(([k, v]) => /^u\d{1,2}w\d{1,2}d\d$/.test(k) && DAY.test(v)).slice(0, 200)) };
   return r;
 }
-async function list(env) {
+async function list(env, key) {
   const P = await Promise.all((await phones(env)).map(k => env.KV.get(k.name, "json"))), today = japan(Date.now()).day;
   const rows = await Promise.all(ALL.map(async c => {
     const [f, s] = await Promise.all(APPS.map(app => kid(env, { app, code: c }))), mine = P.filter(p => p && p.kids.some(k => k.code === c));
@@ -112,7 +114,7 @@ async function list(env) {
     return { c, on: mine.length, ok: mine.some(p => p.ok), html: `<tr><th>${c === "teacher" ? "teacher (Brian's test)" : c}</th><td>${mine.length ? mine.some(p => p.ok) ? "Finished" : "<b>Test not confirmed</b>" : "<b>Not yet</b>"}</td><td>${mine.map(p => p.time).join(", ")}</td><td>${cell(f)}</td><td>${cell(s)}</td><td>${mine.some(p => (p.miss || 0) >= 2) ? "<b>Not opening them</b>" : ""}</td></tr>` };
   }));
   const fam = rows.filter(r => r.c !== "teacher"), left = fam.filter(r => !r.ok);
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reminder setup list</title><style>body{margin:0;padding:20px 16px;font:17px/1.5 system-ui,sans-serif;color:#1e272e;background:#f4f0e6}main{max-width:980px;margin:auto}h1{font-size:26px;margin:0 0 4px}p{margin:0 0 16px}div{overflow-x:auto;background:#fff;border-radius:14px}table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{text-align:left;padding:10px 14px;border-bottom:1px solid #e6e1d5}thead th{font-size:15px}b{color:#2b5f9c}</style></head><body><main><h1>${fam.length - left.length} of ${fam.length} codes have finished setup</h1><p>Codes that still need help are at the top.</p><div><table><thead><tr><th>Code</th><th>Setup</th><th>Reminder</th><th>Last Fun day</th><th>Last Step day</th><th>Reminders</th></tr></thead><tbody>${[...left, ...fam.filter(r => r.ok), ...rows.filter(r => r.c === "teacher")].map(r => r.html).join("")}</tbody></table></div></main></body></html>`;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reminder setup list</title><style>body{margin:0;padding:20px 16px;font:17px/1.5 system-ui,sans-serif;color:#1e272e;background:#f4f0e6}main{max-width:980px;margin:auto}h1{font-size:26px;margin:0 0 4px}p{margin:0 0 16px}div{overflow-x:auto;background:#fff;border-radius:14px}table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{text-align:left;padding:10px 14px;border-bottom:1px solid #e6e1d5}thead th{font-size:15px}b{color:#2b5f9c}</style></head><body><main><h1>${fam.length - left.length} of ${fam.length} codes have finished setup</h1><p>Codes that still need help are at the top.</p><p><a href="${SITE}/event/#k=${encodeURIComponent(key)}">Send an event sticker</a></p><div><table><thead><tr><th>Code</th><th>Setup</th><th>Reminder</th><th>Last Fun day</th><th>Last Step day</th><th>Reminders</th></tr></thead><tbody>${[...left, ...fam.filter(r => r.ok), ...rows.filter(r => r.c === "teacher")].map(r => r.html).join("")}</tbody></table></div></main></body></html>`;
 }
 // The class garden: only totals, never who. n = finished days of the whole class, g[0] = how many kids have their 1st golden animal, g[1] their 2nd ..., u = the same for whole units.
 export async function klass(env, app) {
@@ -129,7 +131,7 @@ export default {
     const u = new URL(req.url), p = u.pathname;
     if (p === "/" && req.method === "GET") {
       if (b64(await crypto.subtle.digest("SHA-256", te.encode(u.searchParams.get("k") || ""))) !== LOCK) return new Response("Not found", { status: 404 });
-      return new Response(await list(env), { headers: { "Content-Type": "text/html;charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer" } });
+      return new Response(await list(env, u.searchParams.get("k")), { headers: { "Content-Type": "text/html;charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer" } });
     }
     if (!p.startsWith("/app/")) return new Response("Not found", { status: 404 });
     if (req.headers.get("Origin") !== SITE) return json({ error: "origin" }, 403);
@@ -137,9 +139,19 @@ export default {
       if (p === "/app/key") return json({ pub: (await vapid(env)).pub });
       if (p === "/app/class") { const app = u.searchParams.get("app"); return APPS.includes(app) ? json(await klass(env, app)) : json({ error: "bad" }, 400) }
       const k = kidOf({ app: u.searchParams.get("app"), code: u.searchParams.get("code") });
-      return p === "/app/state" && k ? json(await kid(env, k) || {}) : json({ error: "bad" }, 400);
+      return p === "/app/state" && k ? json({ ...await kid(env, k), ev: await env.KV.get("e:" + k.code, "json") || {} }) : json({ error: "bad" }, 400);
     }
-    let b; try { const t = await req.text(); if (t.length > 9000) throw 0; b = JSON.parse(t) || {} } catch { return json({ error: "bad" }, 400) }
+    let b; try { const t = await req.text(); if (t.length > 30000) throw 0; b = JSON.parse(t) || {} } catch { return json({ error: "bad" }, 400) }
+    // Event stickers (Brian sends them from his phone). Only with his key. No codes = just the list of who has what.
+    if (p === "/app/event") {
+      if (b64(await crypto.subtle.digest("SHA-256", te.encode(String(b.k || "")))) !== LOCK) return json({ error: "key" }, 403);
+      const ev = Object.fromEntries(await Promise.all(ALL.map(async c => [c, await env.KV.get("e:" + c, "json") || {}])));
+      if (b.e === undefined) return json({ ev });
+      if (!/^e\d\d$/.test(b.e) || !Array.isArray(b.codes) || b.codes.some(c => !ALL.includes(c))) return json({ error: "bad" }, 400);
+      const day = japan(Date.now()).day;
+      for (const c of ALL) { const on = b.codes.includes(c), has = b.e in ev[c]; if (on === has) continue; if (on) ev[c][b.e] = day; else delete ev[c][b.e]; await env.KV.put("e:" + c, JSON.stringify(ev[c])) }
+      return json({ ev });
+    }
     if (p === "/app/done") {
       const k = kidOf(b); if (!k) return json({ error: "bad" }, 400);
       const r = clean(b, await kid(env, k)); if (!r) return json({ error: "bad" }, 400);
