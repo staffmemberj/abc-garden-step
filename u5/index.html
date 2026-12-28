@@ -53,7 +53,7 @@ h1,h2,p{margin:0}h1{font:800 26px/1.2 var(--r)}h2{font:800 22px/1.25 var(--r)}
 .slots{display:flex;justify-content:center;gap:4px;min-height:56px;margin:0 0 14px}
 .slots button,.slots span{width:min(42px,calc((100% - 52px)/var(--n)));height:52px;padding:0;font:700 34px/56px Spartan,sans-serif;text-align:center;background:none}
 .slots button{border-bottom:4px solid var(--ink)}
-.slots .full{color:var(--blue)}
+.slots .full{color:var(--blue)}.slots .hole{border-bottom-color:var(--blue);background:#dfe9f6;border-radius:8px 8px 0 0}
 .slots .gap{width:8px}.slots .wide{width:min(64px,calc((100% - 52px)/var(--n)*2))}
 .tiles{display:flex;flex-wrap:wrap;justify-content:center;gap:9px}
 .tiles button{min-width:54px;height:58px;padding:4px 10px 0;border-radius:14px;background:#fff;border:2.5px solid var(--ink);font:700 32px/1 Spartan,sans-serif}
@@ -255,6 +255,7 @@ const IMG={"eagle": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/6xaJSlAC
 // ---- Unit data: change this block for each unit ----
 const UNIT="Where do animals live?", UNIT_ID="u5", PAIR="u5-6";
 const WORDS=["crab","nest","chick","hive","eagle","honeybee","opossum","tree hollow"]; // book p. 48
+const GAPS={chick:"ch_c_",eagle:"ea__e",honeybee:"_oney_ee",opossum:"o_ossu_","tree hollow":"_ree _ollow"}; // words over 4 letters: the kid fills in 1 or 2 letters only (Brian, Dec 28, 2026: full spelling is fine for 3-4 letters)
 // The days: 4 a week, 3 words a day, all 4 skills every day, practiced in different ways. Made by days.py.
 const DAYS=[
  {"L": "pic", "R": "pick", "S": "echo", "W": "full", "k": 0, "o": "word", "g": "mix", "words": [{"w": "fox", "p": ["frog", "crab"], "r": ["fix", "box"], "c": ""}, {"w": "frog", "p": ["fox", "pond"], "r": ["fog", "from"], "c": ""}, {"w": "nest", "p": ["web", "hen"], "r": ["net", "best"], "c": ""}]},
@@ -406,13 +407,16 @@ function lock(){const back=who;hush();who="";pill();m.className="";let got=[];
  if(back)document.getElementById("no").onclick=()=>{wrong="";use(back)};
  m.querySelectorAll("[data-s]").forEach(b=>b.onclick=async()=>{if(got.length>2)return;got.push(b.dataset.s);show();if(got.length<3)return;const c=CODES.find(c=>PASS[c].every((k,i)=>k===got[i]));ding(!!c);await wait(c?650:900);if(!m.contains(b))return;if(c)return use(c,!kids.includes(c));got=[];show();document.getElementById("lt").innerHTML='Try again. Look at the message.<small class="jp" lang="ja">もう一度、Comiru の 形を 見てね</small>'})}
 function start(k){if(!isOpen(k))return home();hello=false;mode=k;document.getElementById("wk").disabled=true;ctx();if(canTalk)speechSynthesis.speak(new SpeechSynthesisUtterance("")); // opens the voice on iPhone, as on the Fun page
- scrollTo(0,0);if(LIST.includes(k))return startDay(k);if(k==="ttt")return CLASS?teams():(T={solo:true,b:Array(9).fill(""),turn:"X",q:shuf(WORDS)},board());if(k==="chain")return chain();if(k==="match")return pairs();if(k==="pop")return pop6();list=(k==="grow"?growWords():shuf(WORDS));if(k==="grow"||!CLASS)list=list.slice(0,ROUND);at=0;log=[];card();scrollTo(0,0)}
-function card(){if(mode==="grow")return grow();const w=list[at],L=[...bare(w)];busy=false;put=[];
- do tiles=shuf(L);while(tiles.join("")===L.join(""));
+ scrollTo(0,0);if(LIST.includes(k))return startDay(k);if(k==="ttt")return CLASS?teams():(T={solo:true,b:Array(9).fill(""),turn:"X",q:shuf(WORDS).sort((a,b)=>bare(a).length-bare(b).length)},board());if(k==="chain")return chain();if(k==="match")return pairs();if(k==="pop")return pop6();list=(k==="grow"?growWords():shuf(WORDS));if(k==="grow"||!CLASS)list=list.slice(0,ROUND);if(k==="mix")list.sort((a,b)=>bare(a).length-bare(b).length); // short words first
+ at=0;log=[];card();scrollTo(0,0)}
+// Long words show most of their letters. holes = which letters the kid puts in.
+const holes=w=>[...bare(GAPS[w]||"_".repeat(bare(w).length))].flatMap((c,i)=>c==="_"?[i]:[]);
+function card(){if(mode==="grow")return grow();const w=list[at],L=holes(w).map(i=>bare(w)[i]),bad=new Set([...w].flatMap(c=>[c,...(NOTWITH[c]||"")])),more=GAPS[w]?shuf([..."bcdfghjklmnprstvwz"].filter(c=>!bad.has(c))).slice(0,2):[];busy=false;put=[];
+ do tiles=shuf([...L,...more]);while(tiles.slice(0,L.length).join("")===L.join(""));
  m.className="";
  m.innerHTML=`${mode==="ttt"?`<div class="panel"><p class="turn">${mark(T.turn)} ${T.solo?"Spell it to take the square.":"Team "+T.turn+", spell it!"}</p>`:bar()}
  <div class="pic"><img src="${pic(w)}" alt=""><button class="say" id="h">${EAR} Listen</button></div>
- <div class="slots" id="s" style="--n:${L.length}"></div><div class="tiles" id="t">${tiles.map((c,i)=>`<button data-i="${i}">${c}</button>`).join("")}</div>
+ <div class="slots" id="s" style="--n:${bare(w).length}"></div><div class="tiles" id="t">${tiles.map((c,i)=>`<button data-i="${i}">${c}</button>`).join("")}</div>
  <div class="go"><button id="u">Undo</button>${mode==="ttt"?"":'<button class="main" id="c">Check</button>'}</div></div>`;
  const $=i=>document.getElementById(i);
  if($("x"))$("x").onclick=home;$("h").onclick=hear;
@@ -639,12 +643,12 @@ function link(from){const to=list[at],w=to.join(""),k=to.findIndex((c,i)=>c!==fr
   if(!ok){to.forEach((x,i)=>{set(i,x);cells[i].classList.toggle("on",i===k)});$("q").textContent=`${old} → ${w}`}
   await said(w,ok?1000:2200);if(me!==run)return;at++;at<list.length?link(to):end()};
  draw();heard()}
-function spelt(){let n=0;return [...list[at]].map(c=>c===" "?" ":n<put.length?tiles[put[n++]]:"").join("").trimEnd()}
+function spelt(){const H=holes(list[at]);let n=0;return [...list[at]].map(c=>{if(c===" ")return c;const i=H.indexOf(n++);return i<0?c:i<put.length?tiles[put[i]]:""}).join("").trimEnd()}
 function paint(){const w=list[at],s=document.getElementById("s");
- let n=0;s.innerHTML=[...w].map(c=>{if(c===" ")return '<span class="gap"></span>';const i=n++;return `<button data-n="${i}" class="${i<put.length?"full":""}" aria-label="${i<put.length?tiles[put[i]]+", take away":"empty"}">${i<put.length?tiles[put[i]]:""}</button>`}).join("");
+ const H=holes(w);let n=0;s.innerHTML=[...w].map(c=>{if(c===" ")return '<span class="gap"></span>';const i=H.indexOf(n++);return i<0?`<span>${c}</span>`: `<button data-n="${i}" class="${GAPS[w]?"hole ":""}${i<put.length?"full":""}" aria-label="${i<put.length?tiles[put[i]]+", take away":"empty"}">${i<put.length?tiles[put[i]]:""}</button>`}).join("");
  s.onclick=e=>{const b=e.target.closest("button");if(b&&!busy&&+b.dataset.n<put.length){put.splice(+b.dataset.n,1);paint()}};
  document.querySelectorAll("#t button").forEach((b,i)=>b.disabled=put.includes(i));
- document.getElementById("u").disabled=!put.length;const k=document.getElementById("c");if(k)k.disabled=put.length<bare(w).length}
+ document.getElementById("u").disabled=!put.length;const k=document.getElementById("c");if(k)k.disabled=put.length<H.length}
 async function done(ans){if(busy)return;busy=true;const w=list[at],ok=ans===w;log.push({w,ans,ok});m.querySelectorAll(".tiles,.go,.slots").forEach(e=>e.classList.add("lock"));
  hush();const me=run;ding(ok);
  if(mode==="ttt"){await wait(700);if(me!==run)return;if(!ok){document.getElementById("s").innerHTML=[...w].map(c=>c===" "?'<span class="gap"></span>':`<span class="full">${c}</span>`).join("");await said(w,2200);if(me!==run)return}return settle(ok)}
