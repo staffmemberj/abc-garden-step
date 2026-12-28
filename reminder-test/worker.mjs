@@ -48,7 +48,7 @@ async function send(env, rec, msg) {
 }
 
 const CODES = ["eagle","chick","nest","opossum","tree hollow","honeybee","hive","crab","fox","frog","pig","cat"], ALL = [...CODES, "teacher"], APPS = ["fun", "step"];
-const TEST = { title: "テストのお知らせです", body: "届きました！これで準備ができました。" };
+const TEST = { title: "テストのお知らせです", body: "タップして、設定を終わらせてください。" };
 // The same ideas, in the same order, are in today.html.
 export const IDEAS = ["まとめて30分より、10分を3日。", "声に出した言葉は、よく残ります。", "新しい言葉は、眠っている間に育ちます。", "1日休んでも、大丈夫。また明日。"];
 const DAY = /^20\d\d-\d\d-\d\d$/, num = (x, max) => Number.isInteger(x) && x >= 0 && x <= max ? x : null, days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
@@ -125,7 +125,7 @@ export async function klass(env, app) {
 }
 export default {
   async scheduled(e, env) { await daily(env, e.scheduledTime) },
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const u = new URL(req.url), p = u.pathname;
     if (p === "/" && req.method === "GET") {
       if (b64(await crypto.subtle.digest("SHA-256", te.encode(u.searchParams.get("k") || ""))) !== LOCK) return new Response("Not found", { status: 404 });
@@ -160,7 +160,10 @@ export default {
     if (p === "/app/ok") { if (!old.ok) await keep(env, id, { ...old, ok: 1 }); return json({ ok: 1 }) }
     if (p === "/app/open") { const d = japan(Date.now()).day; if (old.open !== d) await keep(env, id, { ...old, open: d, miss: 0 }); return json({ ok: 1 }) }
     if (p === "/app/test") {
-      await new Promise(r => setTimeout(r, env.WAIT ?? 3000));
+      // wait = seconds until it goes out, so the family can lock the phone first. The answer comes back at once.
+      const s = num(b.wait, 20), nap = n => new Promise(r => setTimeout(r, env.WAIT ?? n));
+      if (s && ctx) { ctx.waitUntil(nap(s * 1000).then(() => send(env, old, { ...TEST, url: "/start/" })).catch(() => 0)); return json({ ok: 1 }) }
+      await nap(3000);
       const st = await send(env, old, { ...TEST, url: "/start/" }).catch(() => 0);
       return json({ status: st }, st >= 200 && st < 300 ? 200 : 502);
     }
