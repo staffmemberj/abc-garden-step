@@ -1,0 +1,48 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="theme-color" content="#ffbe00">
+<title>ABC Garden reminder test</title><link rel="manifest" href="/app.webmanifest?k=%K%"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png"><meta name="apple-mobile-web-app-title" content="ABC Garden">
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100svh;background:#ffbe00;color:#1e272e;font:500 18px/1.55 "Hiragino Maru Gothic ProN","Rounded Mplus 1c",system-ui,sans-serif;display:grid;place-items:center;padding:20px}
+main{width:100%;max-width:420px}section{background:#fff;border-radius:26px;padding:26px 22px;display:grid;gap:16px;text-align:center}
+h1{margin:0;font-size:25px;line-height:1.35;text-wrap:balance;word-break:auto-phrase}p{margin:0;word-break:auto-phrase}img{width:104px;margin:auto}
+button,a.b{font-weight:800;font-size:19px;line-height:1.3;font-family:inherit;border:0;border-radius:99px;min-height:52px;padding:12px 20px;background:#2b5f9c;color:#fff;box-shadow:0 4px 0 #1d4475;text-decoration:none;display:grid;place-items:center;cursor:pointer}
+button.w{background:#fff;color:#1e272e;box-shadow:none;border:2px solid #c9c4b8}button:disabled{opacity:.55}:focus-visible{outline:3px solid #1e272e;outline-offset:3px}
+label{font-weight:800;display:grid;gap:6px}input{font-weight:800;font-size:26px;font-family:inherit;text-align:center;border:2px solid #c9c4b8;border-radius:14px;padding:10px;width:100%;background:#fff;color:inherit}
+ol{margin:0;padding-left:1.3em;text-align:left;display:grid;gap:8px}#m{font-weight:800;min-height:1.6em}
+</style></head><body><main>
+<section id="add" hidden><img src="/icon-192.png" alt="ABC Garden"><h1>First, add the icon</h1><button id="inst" hidden>Install</button><ol id="how"></ol><button class="w" id="skip">Continue without the icon</button></section>
+<section id="allow" hidden><img src="/icon-192.png" alt="ABC Garden"><h1>Turn on reminders</h1><label>Reminder time<input id="t0" type="time" value="19:00" required></label><button id="on">Turn on</button><p>Your phone will ask. Tap Allow.</p></section>
+<section id="ready" hidden><h1>Reminders are on</h1><button id="test">Send a test reminder</button><p>It arrives after about 10 seconds. Lock your phone while you wait.</p><label>Daily reminder time<input id="t1" type="time" required></label><button class="w" id="time">Save the time</button><button class="w" id="done">Practice is done today</button><button class="w" id="off">Turn reminders off</button></section>
+<section id="idea" lang="ja" hidden><p>今週のヒント</p><h1>まとめて30分より、10分を3日。</h1><p>同じ30分でも、3日に分けた生徒のほうが、4日後に多くの単語を覚えていました。</p><a class="b" href="https://step.abcgarden.jp/try/u5/?garden=12">お子さまにスマホを渡す</a><button class="w" id="set" lang="en">Test settings</button></section>
+<section id="no" hidden><h1>This browser can't get reminders</h1><p id="why"></p></section>
+<p id="m" role="status" style="text-align:center;padding-top:14px"></p>
+</main><script>{
+const K="%K%",PUB="%PUB%",$=i=>document.getElementById(i),q=new URLSearchParams(location.search);
+const ios=/iPhone|iPad/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1),app=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
+const get=k=>{try{return localStorage.getItem(k)}catch{return null}},put=(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}};
+let id=get("id");if(!id){id=[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,"0")).join("");put("id",id)}
+const say=t=>$("m").textContent=t,show=n=>{for(const s of document.querySelectorAll("section"))s.hidden=s.id!==n;say("")};
+const api=async(p,b={})=>{const r=await fetch("/api/"+p+"?k="+K,{method:"POST",body:JSON.stringify({id,...b})});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(j.error||r.status),{j});return j};
+const busy=(b,f)=>async()=>{b.disabled=true;try{await f()}catch(e){say(e.message==="unknown"?"This phone isn't registered. Turn reminders off and on again.":"That didn't work ("+((e.j&&e.j.status)??e.message)+"). Please tell Claude this message.")}b.disabled=false};
+const bytes=s=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
+const sub=async()=>{const r=await navigator.serviceWorker.ready;return r.pushManager.getSubscription()};
+async function register(time){const r=await navigator.serviceWorker.ready;let s=await r.pushManager.getSubscription();s=s||await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes(PUB)});await api("on",{sub:s.toJSON(),time});put("time",time)}
+async function home(){const s=await sub();if(s&&Notification.permission==="granted"&&get("time")){$("t1").value=get("time");show("ready")}else show("allow")}
+let ask;addEventListener("beforeinstallprompt",e=>{e.preventDefault();ask=e;$("inst").hidden=false;$("how").hidden=true});
+addEventListener("appinstalled",()=>{show("add");$("inst").hidden=true;$("how").hidden=false;$("how").innerHTML="<li>Close this page.</li><li>Open ABC Garden from your Home Screen.</li>"});
+$("inst").onclick=async()=>{if(!ask)return;ask.prompt();await ask.userChoice;ask=null;$("inst").hidden=true;$("how").hidden=false};
+$("skip").onclick=()=>home();$("set").onclick=()=>home();
+$("on").onclick=busy($("on"),async()=>{if(!$("t0").value)return say("Please pick a time.");const p=await Notification.requestPermission();if(p!=="granted")return say("Reminders are blocked. Allow notifications for this page in your phone's settings, then try again.");await register($("t0").value);await home()});
+$("test").onclick=busy($("test"),async()=>{say("Coming in about 10 seconds. Lock your phone now.");await api("test");say("Sent. Did it arrive?")});
+$("time").onclick=busy($("time"),async()=>{if(!$("t1").value)return say("Please pick a time.");await register($("t1").value);say("Saved. It comes every day at "+$("t1").value+", up to 5 minutes later.")});
+$("done").onclick=busy($("done"),async()=>{await api("done");say("No daily reminder today. It comes back tomorrow.")});
+$("off").onclick=busy($("off"),async()=>{await api("off").catch(e=>{if(e.message!=="unknown")throw e});const s=await sub();if(s)await s.unsubscribe();put("time",null);show("allow");say("Reminders are off.")});
+$("how").innerHTML=ios?"<li>Tap the Share button in Safari.</li><li>Tap Add to Home Screen, then Add.</li><li>Open ABC Garden from your Home Screen.</li>":"<li>Open this page in Chrome.</li><li>Tap the menu (three dots), then Add to Home screen.</li><li>Open ABC Garden from your Home Screen.</li>";
+$("skip").hidden=ios;
+if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js?k="+K).catch(()=>say("The page could not start its helper file."));
+if(!app&&ios)show("add");
+else if(!("serviceWorker"in navigator)||!("PushManager"in window)||!("Notification"in window)){show("no");$("why").textContent=ios?"The iPhone needs iOS 16.4 or newer.":"Please open it in Chrome."}
+else if(q.get("from")==="reminder")show("idea");
+else if(!app)show("add");
+else home();
+}</script></body></html>
