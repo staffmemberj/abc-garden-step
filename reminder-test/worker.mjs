@@ -103,6 +103,9 @@ export function clean(b, old) {
   // The upgrade machine: stickers it made shiny, and its bars (n = garden stickers, m = event stickers, c = all games, d = last day, k = the sticker in it).
   r.sh = [...new Set([...(o.sh || []), ...(Array.isArray(b.sh) ? b.sh : []).filter(k => /^(i\d{1,3}|e\d\d)$/.test(k))])].slice(0, 200);
   const p = b.up || {}; if (num(p.n, 5) !== null && num(p.c, 400) !== null && p.c >= (o.up ? o.up.c : 0)) r.up = { n: p.n, m: num(p.m, 5) || 0, c: p.c, d: DAY.test(p.d) ? p.d : "", k: /^(i\d{1,3}|e\d\d)$/.test(p.k) ? p.k : "" }; else if (o.up) r.up = o.up;
+  // Where the stickers sit in the garden: i0 = a sticker, vcat = an animal, each [x, y]. pt = when they were last moved (seconds); the newer device wins.
+  const at = Object.fromEntries(Object.entries(b.pos && typeof b.pos === "object" ? b.pos : {}).filter(([k, v]) => /^(i\d{1,3}|v[a-z ]{1,20}|g20\d\d-\d\d-\d\d|[uce]\d\d)$/.test(k) && Array.isArray(v) && v.length === 2 && v.every(x => num(x, 400) !== null)).slice(0, 600)), pt = num(b.pt, Math.floor(Date.now() / 1000) + 86400) || 0;
+  r.pos = pt >= (o.pt || 0) ? { ...o.pos, ...at } : { ...at, ...o.pos }; r.pt = Math.max(pt, o.pt || 0);
   if (b.app === "step") {
     r.u = { ...o.u }; const s = b.st || {}, n = num(s.n, 40);
     if (g >= o.g && /^u\d{1,2}$/.test(b.unit || "") && n !== null) r.u[b.unit] = { n, last: DAY.test(s.last) ? s.last : "", pick: /^[a-z]{1,8}$/.test(s.pick) ? s.pick : "", pickDay: DAY.test(s.pickDay) ? s.pickDay : "", ...(s.fin ? { fin: 1 } : {}) };
@@ -144,7 +147,7 @@ export default {
       const k = kidOf({ app: u.searchParams.get("app"), code: u.searchParams.get("code") });
       return p === "/app/state" && k ? json({ ...await kid(env, k), ev: await env.KV.get("e:" + k.code, "json") || {} }) : json({ error: "bad" }, 400);
     }
-    let b; try { const t = await req.text(); if (t.length > 30000) throw 0; b = JSON.parse(t) || {} } catch { return json({ error: "bad" }, 400) }
+    let b; try { const t = await req.text(); if (t.length > 60000) throw 0; b = JSON.parse(t) || {} } catch { return json({ error: "bad" }, 400) }
     // Event stickers (Brian sends them from his phone). Only with his key. No codes = just the list of who has what. codes = who came, shiny = the ones who get the shiny sticker. Saved as {e01: day} or {e01: day + "s"}.
     if (p === "/app/event") {
       if (b64(await crypto.subtle.digest("SHA-256", te.encode(String(b.k || "")))) !== LOCK) return json({ error: "key" }, 403);
